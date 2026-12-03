@@ -7,6 +7,8 @@ export const randomLocalPart = () => randomBytes(8).toString("hex");
 
 export function verifyMailgunSignature(body, signingKey) {
   if (!signingKey || !body?.timestamp || !body?.token || !body?.signature) return false;
+  const timestamp = Number(body.timestamp);
+  if (!Number.isFinite(timestamp) || Math.abs(Date.now() / 1000 - timestamp) > 15 * 60) return false;
   const expected = createHmac("sha256", signingKey).update(String(body.timestamp) + String(body.token)).digest("hex");
   const supplied = Buffer.from(String(body.signature), "hex");
   const wanted = Buffer.from(expected, "hex");
