@@ -21,7 +21,7 @@ function field(value) {
 function broadcast(mailboxId, event) {
   const listeners = clients.get(mailboxId);
   if (!listeners) return;
-  for (const reply of listeners) reply.raw.write(`data: ${JSON.stringify(event)}\\n\\n`);
+  for (const reply of listeners) reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 async function authorize(request, reply) {
   if (!pool) return reply.code(503).send({ error: "Database is not configured." });
@@ -75,7 +75,7 @@ app.get("/api/mailboxes/:id/messages", { preHandler: authorize }, async (request
 app.get("/events/:id", { preHandler: authorize }, async (request, reply) => {
   reply.hijack();
   reply.raw.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
-  reply.raw.write("event: connected\\ndata: {}\\n\\n");
+  reply.raw.write("event: connected\ndata: {}\n\n");
   const set = clients.get(request.mailbox.id) || new Set();
   set.add(reply);
   clients.set(request.mailbox.id, set);
