@@ -1,6 +1,8 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
+import path from "node:path";
 import { pool, initializeDatabase, cleanupExpiredMailboxes } from "./db.js";
 import { uuid, newMailboxToken, hashToken, randomLocalPart, verifyMailgunSignature } from "./security.js";
 
@@ -23,7 +25,7 @@ function broadcast(mailboxId, event) {
 }
 async function authorize(request, reply) {
   if (!pool) return reply.code(503).send({ error: "Database is not configured." });
-  const token = request.headers["x-mailbox-token"];
+  const token = request.headers["x-mailbox-token"] || request.query?.token;
   if (!token) return reply.code(401).send({ error: "Mailbox token required." });
   const result = await pool.query("SELECT id, address, kind, expires_at FROM mailboxes WHERE id=$1 AND token_hash=$2 AND (expires_at IS NULL OR expires_at > NOW())", [request.params.id, hashToken(token)]);
   if (!result.rowCount) return reply.code(401).send({ error: "Mailbox access denied or expired." });
@@ -31,7 +33,7 @@ async function authorize(request, reply) {
 }
 
 app.get("/api/health", async () => ({
-  status: ready && domain ? "ready" : "not_ready",
+  status: ready && domain && process.env.MAILGUN_SIGNING_KEY ? "ready" : "not_ready",
   database: ready ? "connected" : "not_configured",
   inboundEmail: domain && process.env.MAILGUN_SIGNING_KEY ? "configured" : "not_configured",
   mailDomain: domain || null
@@ -115,6 +117,11 @@ app.setErrorHandler((error, request, reply) => {
   request.log.error(error);
   reply.code(error.statusCode || 500).send({ error: error.statusCode ? error.message : "Internal server error." });
 });
+
+if (process.env.NODE_ENV === "production") {
+  await app.register(fastifyStatic, { root: path.join(process.cwd(), "dist"), prefix: "/" });
+  app.get("/", async (request, reply) => reply.sendFile("index.html"));
+}
 
 const port = Number(process.env.PORT || 3001);
 await app.listen({ port, host: "0.0.0.0" });
